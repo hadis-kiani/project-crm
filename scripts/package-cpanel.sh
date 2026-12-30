@@ -4,6 +4,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/vet-crm-cpanel.zip}"
+# Resolve to an absolute path now: the zip step below cd's into $STAGE, so a
+# relative output path would land inside the temp staging dir and be deleted.
+case "$OUT" in
+  /*) ;;
+  *) OUT="$PWD/${OUT#./}" ;;
+esac
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 

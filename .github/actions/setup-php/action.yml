@@ -1,0 +1,32 @@
+name: "Setup Vet Clinic PHP"
+description: "Set up the PHP runtime + extensions this vanilla-PHP app needs (shared by all workflows)."
+
+inputs:
+  php-version:
+    description: "PHP version to install"
+    required: false
+    default: "8.2"
+  extensions:
+    description: "Comma-separated PHP extensions"
+    required: false
+    default: "pdo, pdo_mysql, pdo_sqlite, mbstring, gd, zip, curl, fileinfo"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup PHP ${{ inputs.php-version }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        extensions: ${{ inputs.extensions }}
+        coverage: none
+        ini-values: |
+          memory_limit=512M
+          display_errors=On
+          error_reporting=E_ALL & ~E_DEPRECATED
+
+    - name: Show PHP version and modules
+      shell: bash
+      run: |
+        php -v
+        php -m

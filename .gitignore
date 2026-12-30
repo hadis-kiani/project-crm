@@ -10,3 +10,4 @@
 *.zip
 .arena/
 /storage/sessions/
+__pycache__/

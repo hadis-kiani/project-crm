@@ -1,5 +1,8 @@
 # نرم‌افزار مدیریت کلینیک دامپزشکی (CRM)
 
+[![CI](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml/badge.svg)](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml)
+[![Release](https://github.com/hadis-kiani/project-crm/actions/workflows/release.yml/badge.svg)](https://github.com/hadis-kiani/project-crm/actions/workflows/release.yml)
+
 سامانه مدیریت مشتریان و حیوانات کلینیک دامپزشکی: ثبت مشتری و حیوان (با مودال و آپلود عکس)،
 وضعیت «ویزیت‌شده / ویزیت‌نشده» حیوانات، سقف مجاز حیوان ویزیت‌نشده برای هر مشتری،
 نوبت‌دهی با تقویم شمسی/میلادی و بافر استراحت بین نوبت‌ها، تنظیمات و وایت‌لیبل،
@@ -28,8 +31,8 @@
 
 1. در cPanel یک MySQL Database + User بسازید و هر دو را به هم متصل کنید (MySQL® Databases).
 2. فایل ZIP پروژه را در **File Manager** داخل `public_html` (یا یک پوشه مثل `crm`) اکسترکت کنید.
-3. مرورگر: `https://yourdomain.com/install.php` → فرم نصب: اطلاعات دیتابیس + مدیر کلینیک.
-4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`)؛ آن را در پایان کار حذف کنید.
+3. مرورگر: `https://yourdomain.com/install.php` → **ویزارد نصب آسان ۵ مرحله‌ای**: بررسی نیازمندی‌ها ← انتخاب و تست اتصال دیتابیس ← مشخصات کلینیک و مدیر ← بازبینی ← نصب (با نمایش توکن کرون و دستورهای آماده Cron در پایان).
+4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`).
 5. ورود: `https://yourdomain.com/login` یا مسیر ورود (بخش تنظیمات «قفل روت دامنه»).
 6. در cPanel ← Cron Jobs، دو زمان‌بند نمونه در `docs/04-cpanel-deployment.md` را اضافه کنید
    (بکاپ روزانه + یادآورها هر ساعت).
@@ -49,6 +52,19 @@ php -S 127.0.0.1:8000 -t . index.php   # یا: php -S 127.0.0.1:8000
 php tests/run.php
 ```
 
+تست دود ویزارد نصب روی HTTP (همانی که CI اجرا می‌کند):
+
+```bash
+php -S 127.0.0.1:8765 -t . &
+python3 tests/install_smoke.py http://127.0.0.1:8765
+```
+
+## CI/CD ‏(GitHub Actions)
+
+هر Push و Pull Request به‌صورت خودکار روی PHP ‏8.1 تا 8.4 لینت، تست‌های واحد، ایمپورت اسکیمای MySQL،
+تست دود ویزارد نصب و ساخت ZIP انتشار را اجرا می‌کند. انتشار نسخه با تگ ‏`v*` انجام می‌شود و ZIP آماده
+cPanel به‌عنوان Release منتشر می‌گردد. جزئیات: [docs/06-ci-cd.md](docs/06-ci-cd.md)
+
 ## ساختار مستندات
 
 | فایل | محتوا |
@@ -66,6 +82,7 @@ php tests/run.php
 | [docs/phase-6-hardening-release.md](docs/phase-6-hardening-release.md) | فاز ۶: سخت‌سازی امنیتی، قفل روت دامنه، انتشار |
 | [docs/04-cpanel-deployment.md](docs/04-cpanel-deployment.md) | راهنمای نصب روی cPanel بدون SSH (گام‌به‌گام) |
 | [docs/05-testing-qa.md](docs/05-testing-qa.md) | چرخه TDD و بازبینی (Verification Loop) + چک‌لیست QA |
+| [docs/06-ci-cd.md](docs/06-ci-cd.md) | ‏CI/CD با GitHub Actions (لینت/تست/MySQL/تست ویزارد/Release) + ویزارد نصب آسان |
 
 ## قابلیت‌های کلیدی پیاده‌سازی‌شده
 
