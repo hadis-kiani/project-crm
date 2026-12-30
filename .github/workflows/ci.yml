@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) Static checks: PHP syntax (php -l) + shell script syntax (bash -n)
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: PHP syntax check (php -l)
+        run: |
+          set -euo pipefail
+          files=$(git ls-files '*.php')
+          echo "Linting $(echo "$files" | wc -l) PHP files with $(php -r 'echo PHP_VERSION;')"
+          while IFS= read -r file; do
+            php -l "$file"
+          done <<< "$files"
+
+      - name: Shell scripts syntax (bash -n)
+        run: |
+          set -euo pipefail
+          for f in scripts/*.sh; do
+            bash -n "$f"
+            echo "OK $f"
+          done
+
+      - name: Workflow YAML sanity
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+          try:
+              import yaml
+          except ImportError:
+              print('PyYAML not installed; skipping YAML sanity check')
+              sys.exit(0)
+          files = sorted(glob.glob('.github/workflows/*.yml') + glob.glob('.github/workflows/*.yaml'))
+          for f in files:
+              with open(f, encoding='utf-8') as fh:
+                  yaml.safe_load(fh)
+              print('OK', f)
+          print(f'{len(files)} workflow file(s) parsed')
+          PY
+
+  # ---------------------------------------------------------------------------
+  # 2) Automated tests on every supported PHP version (no MySQL required)
+  # ---------------------------------------------------------------------------
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_mysql, mbstring, fileinfo, gd, zip, curl
+          coverage: none
+
+      - name: Show PHP version
+        run: php -v | head -n 1
+
+      - name: Core test suite (tests/run.php)
+        run: php tests/run.php
+
+      - name: Installer test suite (tests/installer.php)
+        run: php tests/installer.php
+
+  # ---------------------------------------------------------------------------
+  # 3) End-to-end smoke test of the installer (web wizard + CLI) over php -S
+  # ---------------------------------------------------------------------------
+  installer-e2e:
+    name: Installer E2E (wizard + CLI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, mbstring, fileinfo, gd, zip, curl
+          coverage: none
+
+      - name: Smoke test (php -S + curl, wizard + CLI installer)
+        run: bash scripts/smoke-web-install.sh
+
+  # ---------------------------------------------------------------------------
+  # 4) Build the cPanel deployment ZIP and verify its contents
+  #    (skipped when this workflow is called from the release workflow)
+  # ---------------------------------------------------------------------------
+  package:
+    name: cPanel package
+    if: github.event_name != 'workflow_call'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build deployment ZIP
+        run: scripts/package-cpanel.sh vet-crm-cpanel.zip
+
+      - name: Verify package contents
+        run: |
+          set -euo pipefail
+          test -f vet-crm-cpanel.zip || { echo "vet-crm-cpanel.zip was not created"; exit 1; }
+          echo "--- archive contents ---"
+          unzip -l vet-crm-cpanel.zip
+          echo "--- required files ---"
+          for f in index.php install.php .htaccess app/Core/Installer.php app/bootstrap.php database/schema.mysql.sql database/schema.sqlite.sql assets/css/app.css cron/cli.php; do
+            if ! unzip -Z1 vet-crm-cpanel.zip | grep -qx "$f"; then
+              echo "MISSING: $f"
+              exit 1
+            fi
+            echo "OK $f"
+          done
+          echo "--- must NOT be shipped ---"
+          for f in app/config.local.php install.lock README.md; do
+            if unzip -Z1 vet-crm-cpanel.zip | grep -qx "$f"; then
+              echo "UNEXPECTED: $f"
+              exit 1
+            fi
+            echo "OK (absent) $f"
+          done
+          for d in .github tests docs scripts; do
+            if unzip -Z1 vet-crm-cpanel.zip | grep -q "^$d/"; then
+              echo "UNEXPECTED: $d/"
+              exit 1
+            fi
+            echo "OK (absent) $d/"
+          done
+          echo "package size: $(du -h vet-crm-cpanel.zip | cut -f1)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpanel-package
+          path: vet-crm-cpanel.zip
+          if-no-files-found: error
+          retention-days: 14
