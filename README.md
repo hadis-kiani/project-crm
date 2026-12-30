@@ -29,25 +29,43 @@
 1. در cPanel یک MySQL Database + User بسازید و هر دو را به هم متصل کنید (MySQL® Databases).
 2. فایل ZIP پروژه را در **File Manager** داخل `public_html` (یا یک پوشه مثل `crm`) اکسترکت کنید.
 3. مرورگر: `https://yourdomain.com/install.php` → فرم نصب: اطلاعات دیتابیس + مدیر کلینیک.
-4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`)؛ آن را در پایان کار حذف کنید.
+4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`)؛ این فایل را نگه دارید و فقط برای نصب مجدد عمدی حذف کنید.
 5. ورود: `https://yourdomain.com/login` یا مسیر ورود (بخش تنظیمات «قفل روت دامنه»).
 6. در cPanel ← Cron Jobs، دو زمان‌بند نمونه در `docs/04-cpanel-deployment.md` را اضافه کنید
    (بکاپ روزانه + یادآورها هر ساعت).
 
-> اسکریپت `scripts/package-cpanel.sh` یک ZIP تمیز از فایل‌های قابل استقرار می‌سازد (بدون docs/tests).
+> اسکریپت `scripts/package-cpanel.sh` یک ZIP تمیز از فایل‌های قابل استقرار می‌سازد (بدون docs/tests/scripts).
 
-## توسعه محلی
+## توسعه محلی و نصب آسان
+
+با یک دستور، پیش‌نیازهای محلی بررسی و سرور توسعه با روتر امن راه‌اندازی می‌شود:
 
 ```bash
-php -S 127.0.0.1:8000 -t . index.php   # یا: php -S 127.0.0.1:8000
-# سپس http://127.0.0.1:8000/install.php  (حالت SQLite، بدون نیاز به MySQL)
+bash scripts/install-local.sh
+# سپس http://127.0.0.1:8000/install.php
+# حالت SQLite، بدون نیاز به MySQL
 ```
+
+در ویزارد، «SQLite — توسعه/دموی محلی» را انتخاب و اطلاعات مدیر را تکمیل کنید. برای تغییر پورت:
+`PORT=8080 bash scripts/install-local.sh`.
 
 تست‌ها (بدون نیاز به وب‌سرور؛ روی SQLite موقت اجرا می‌شوند):
 
 ```bash
 php tests/run.php
 ```
+
+### CI و بسته انتشار
+
+همه بررسی‌های lint، تست، نصاب و ساخت ZIP را محلی هم می‌توانید اجرا کنید:
+
+```bash
+bash scripts/ci.sh
+```
+
+workflow GitHub Actions در [`.github/workflows/ci.yml`](.github/workflows/ci.yml) روی PHP 8.1،
+8.2 و 8.3 اجرا می‌شود و پس از موفقیت، بسته cPanel را به‌صورت artifact منتشر می‌کند.
+جزئیات نصب و CI: [docs/06-ci-and-installation.md](docs/06-ci-and-installation.md).
 
 ## ساختار مستندات
 
