@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Weekly: catches a new PHP release / runner image change before a deploy does.
+  schedule:
+    - cron: '0 7 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.6', 'latest']
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_mysql, mbstring, gd, zip, curl, fileinfo, xml
+          coverage: none
+          tools: none
+      - name: PHP version
+        run: php -v
+      - name: Syntax check every PHP file
+        run: |
+          mapfile -t FILES < <(find . -name '*.php' -not -path './.git/*' -not -path './vendor/*' | sort)
+          echo "Linting ${#FILES[@]} PHP files..."
+          FAILED=0
+          for f in "${FILES[@]}"; do
+            php -l "$f" > /dev/null || { echo "::error file=$f::PHP syntax error"; FAILED=1; }
+          done
+          if [ "$FAILED" -ne 0 ]; then echo "Syntax errors found."; exit 1; fi
+          echo "All PHP files pass lint."
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_mysql, mbstring, gd, zip, curl, fileinfo, xml
+          coverage: none
+          tools: none
+      - name: Run tests (SQLite)
+        run: php tests/run.php
+
+  smoke:
+    name: Install wizard HTTP smoke test
+    runs-on: ubuntu-latest
+    needs: [lint, tests]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_sqlite, pdo_mysql, mbstring, gd, zip, curl, fileinfo, xml
+          coverage: none
+          tools: none
+      # The script copies the repo to a temp dir, starts PHP's built-in server
+      # with scripts/dev-router.php (emulates the .htaccess rules) and walks the
+      # wizard with curl: requirements -> SQLite -> admin -> install -> lock,
+      # then admin login, dashboard, cron token endpoint and deny rules.
+      - name: Walk the wizard over HTTP (install -> login -> cron -> deny)
+        run: bash tests/http-smoke.sh
+        env:
+          PHP_BIN: php
+          KEEP: '1'
+      - name: Collect smoke test logs on failure
+        if: failure()
+        run: |
+          mkdir -p smoke-logs
+          cp /tmp/vet-crm-smoke.*/*.log smoke-logs/ 2>/dev/null || true
+          cp /tmp/vet-crm-smoke.*/*.html smoke-logs/ 2>/dev/null || true
+          cp /tmp/vet-crm-smoke.*/*.headers smoke-logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: smoke-logs
+          path: smoke-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  package:
+    name: cPanel release package
+    runs-on: ubuntu-latest
+    needs: [lint, tests]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_sqlite, pdo_mysql, mbstring, gd, zip, curl, fileinfo, xml
+          coverage: none
+          tools: none
+      - name: Build deploy ZIP
+        run: bash scripts/package-cpanel.sh dist/vet-crm-cpanel.zip
+      - name: Verify ZIP contents (clean, no secrets, no dev-only folders)
+        run: |
+          test -s dist/vet-crm-cpanel.zip
+          LIST="$(unzip -Z1 dist/vet-crm-cpanel.zip)"
+          echo "$LIST" | head -40
+          if echo "$LIST" | grep -qE '^(docs|tests|scripts|\.github|\.git)/'; then
+            echo "::error::ZIP contains non-deployable folders"; exit 1
+          fi
+          if echo "$LIST" | grep -qE '(^|/)(config\.local\.php|install\.lock|database\.sqlite)'; then
+            echo "::error::ZIP contains secrets/local state"; exit 1
+          fi
+          # Required deployable entry points must be present
+          for req in index.php install.php cron.php .htaccess app/bootstrap.php app/Core/Installer.php database/schema.mysql.sql database/schema.sqlite.sql cron/cli.php; do
+            echo "$LIST" | grep -qx "$req" || { echo "::error::ZIP is missing $req"; exit 1; }
+          done
+          echo "ZIP contents OK."
+      - name: Smoke test the extracted ZIP (install wizard from a clean extract)
+        run: |
+          rm -rf /tmp/zipcheck && mkdir -p /tmp/zipcheck
+          unzip -q dist/vet-crm-cpanel.zip -d /tmp/zipcheck
+          SMOKE_SRC=/tmp/zipcheck bash tests/http-smoke.sh
+        env:
+          PHP_BIN: php
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vet-crm-cpanel-zip
+          path: dist/vet-crm-cpanel.zip
+          retention-days: 14

@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keep the CI actions (checkout / setup-php / upload-artifact) current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    labels:
+      - ci
+    groups:
+      github-actions:
+        patterns:
+          - '*'

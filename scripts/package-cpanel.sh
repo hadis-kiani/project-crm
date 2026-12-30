@@ -3,7 +3,13 @@
 # Usage: scripts/package-cpanel.sh [output.zip]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Resolve relative output paths against the caller's cwd before we cd around.
 OUT="${1:-$ROOT/vet-crm-cpanel.zip}"
+case "$OUT" in
+  /*) ;;
+  *) OUT="$(pwd)/$OUT" ;;
+esac
+mkdir -p "$(dirname "$OUT")"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -13,7 +19,7 @@ for item in index.php install.php cron.php .htaccess app assets database uploads
 done
 # Never ship local secrets/artifacts
 rm -f "$STAGE/app/config.local.php" "$STAGE/install.lock" "$STAGE/storage/cron.lock"
-find "$STAGE/storage" -name '*.sqlite*' -delete 2>/dev/null || true
+find "$STAGE/storage" -maxdepth 1 -name '*.sqlite*' -delete 2>/dev/null || true
 find "$STAGE/storage/sessions" -type f -delete 2>/dev/null || true
 find "$STAGE/storage/backups" -type f ! -name '.gitkeep' -delete 2>/dev/null || true
 find "$STAGE/uploads/animals" -type f ! -name '.gitkeep' -delete 2>/dev/null || true
