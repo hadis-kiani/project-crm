@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # --------------------------------------------------------------- syntax
+  lint:
+    name: PHP syntax (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_sqlite, pdo_mysql, gd, zip, curl, fileinfo
+          coverage: none
+      - name: Lint every PHP file
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            if ! out=$(php -l "$f" 2>&1); then
+              echo "$out"
+              fail=1
+            fi
+          done < <(find . -path ./.git -prune -o -name '*.php' -print0)
+          exit "$fail"
+
+  # --------------------------------------------------------------- tests
+  test:
+    name: Tests (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_sqlite, gd, zip, curl, fileinfo
+          coverage: none
+      - name: Service tests (SQLite)
+        run: php tests/run.php
+      - name: Installer tests (SQLite)
+        run: php tests/installer.php
+
+  # ------------------------------------------------- installer (SQLite)
+  installer-sqlite:
+    name: Installer wizard end-to-end (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, gd, zip, curl, fileinfo
+          coverage: none
+      - name: Copy project to a temp dir
+        run: |
+          rm -rf "$RUNNER_TEMP/crm-sqlite"
+          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/crm-sqlite"
+          rm -rf "$RUNNER_TEMP/crm-sqlite/.git"
+      - name: Run the CLI wizard
+        working-directory: ${{ runner.temp }}/crm-sqlite
+        run: |
+          php install-cli.php --no-interaction \
+            --driver=sqlite --sqlite-path=storage/database.sqlite \
+            --clinic="کلینیک تست" --admin-name="مدیر تست" \
+            --admin-mobile=09123456789 --admin-password=TestPass1234
+      - name: Verify the installed instance
+        working-directory: ${{ runner.temp }}/crm-sqlite
+        run: php tests/check-installed.php
+      - name: Run the test suite on the installed copy
+        working-directory: ${{ runner.temp }}/crm-sqlite
+        run: php tests/run.php
+
+  # -------------------------------------------------- installer (MySQL)
+  installer-mysql:
+    name: Installer wizard end-to-end (MySQL)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: vet_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -prootpass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - name: Wait for MySQL
+        run: |
+          php -r '
+            $ok = false;
+            for ($i = 0; $i < 60; $i++) {
+              try { new PDO("mysql:host=127.0.0.1;port=3306", "root", "rootpass"); $ok = true; break; }
+              catch (Throwable $e) { sleep(2); }
+            }
+            if (!$ok) { fwrite(STDERR, "MySQL did not become ready\n"); exit(1); }
+            echo "MySQL ready\n";
+          '
+      - name: Copy project to a temp dir
+        run: |
+          rm -rf "$RUNNER_TEMP/crm-mysql"
+          cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/crm-mysql"
+          rm -rf "$RUNNER_TEMP/crm-mysql/.git"
+      - name: Run the CLI wizard (MySQL)
+        working-directory: ${{ runner.temp }}/crm-mysql
+        run: |
+          php install-cli.php --no-interaction \
+            --driver=mysql --db-host=127.0.0.1 --db-port=3306 \
+            --db-name=vet_test --db-user=root --db-pass=rootpass \
+            --clinic="کلینیک تست" --admin-name="مدیر تست" \
+            --admin-mobile=09123456789 --admin-password=TestPass1234
+      - name: Verify the installed instance (MySQL)
+        working-directory: ${{ runner.temp }}/crm-mysql
+        run: php tests/check-installed.php
+
+  # ------------------------------------------------- web wizard (browser-less)
+  web-wizard:
+    name: Web installer wizard (end-to-end)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, gd, zip, curl, fileinfo
+          coverage: none
+      - name: Run the wizard against PHP's built-in server
+        run: tests/web-wizard-check.sh
+
+  # --------------------------------------------------------------- package
+  package:
+    name: Build cPanel package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deployment ZIP
+        run: scripts/package-cpanel.sh
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vet-crm-cpanel
+          path: vet-crm-cpanel.zip
+          if-no-files-found: error

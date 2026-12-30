@@ -1,5 +1,7 @@
 # نرم‌افزار مدیریت کلینیک دامپزشکی (CRM)
 
+[![CI](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml/badge.svg)](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml)
+
 سامانه مدیریت مشتریان و حیوانات کلینیک دامپزشکی: ثبت مشتری و حیوان (با مودال و آپلود عکس)،
 وضعیت «ویزیت‌شده / ویزیت‌نشده» حیوانات، سقف مجاز حیوان ویزیت‌نشده برای هر مشتری،
 نوبت‌دهی با تقویم شمسی/میلادی و بافر استراحت بین نوبت‌ها، تنظیمات و وایت‌لیبل،
@@ -28,8 +30,11 @@
 
 1. در cPanel یک MySQL Database + User بسازید و هر دو را به هم متصل کنید (MySQL® Databases).
 2. فایل ZIP پروژه را در **File Manager** داخل `public_html` (یا یک پوشه مثل `crm`) اکسترکت کنید.
-3. مرورگر: `https://yourdomain.com/install.php` → فرم نصب: اطلاعات دیتابیس + مدیر کلینیک.
-4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`)؛ آن را در پایان کار حذف کنید.
+3. مرورگر: `https://yourdomain.com/install.php` → **ویزارد نصب سه‌مرحله‌ای**: ۱) دیتابیس
+   (تست اتصال همان‌جا انجام می‌شود)، ۲) نام کلینیک + حساب مدیر، ۳) پایان (نمایش توکن کرون).
+4. پس از نصب، ویزارد با `install.lock` قفل می‌شود و دیگر اجرا نمی‌شود؛ **این فایل را حذف نکنید**
+   (حذفش یعنی باز شدن دوبارهٔ نصاب). برای احتیاط بیشتر می‌توانید خودِ فایل `install.php`
+   را از سرور تولید حذف کنید.
 5. ورود: `https://yourdomain.com/login` یا مسیر ورود (بخش تنظیمات «قفل روت دامنه»).
 6. در cPanel ← Cron Jobs، دو زمان‌بند نمونه در `docs/04-cpanel-deployment.md` را اضافه کنید
    (بکاپ روزانه + یادآورها هر ساعت).
@@ -40,14 +45,39 @@
 
 ```bash
 php -S 127.0.0.1:8000 -t . index.php   # یا: php -S 127.0.0.1:8000
-# سپس http://127.0.0.1:8000/install.php  (حالت SQLite، بدون نیاز به MySQL)
+# سپس http://127.0.0.1:8000/install.php  (ویزارد وب؛ حالت SQLite، بدون نیاز به MySQL)
+```
+
+### ویزارد نصب خط فرمان (CLI — توسعه و CI)
+
+همان موتور نصب (`App\Core\Installer`) از خط فرمان هم در دسترس است:
+
+```bash
+php install-cli.php --check     # فقط گزارش محیط (نسخه PHP، افزونه‌ها، مجوز پوشه‌ها)
+php install-cli.php --demo      # نصب سریع دمو با SQLite
+php install-cli.php             # نصب تعاملی (پرسش‌وپاسخ در ترمینال)
+
+# بدون پرسش — مناسب CI:
+php install-cli.php --no-interaction --driver=sqlite \
+  --sqlite-path=storage/database.sqlite --clinic="کلینیک تست" \
+  --admin-name="مدیر تست" --admin-mobile=09123456789 --admin-password=TestPass1234
 ```
 
 تست‌ها (بدون نیاز به وب‌سرور؛ روی SQLite موقت اجرا می‌شوند):
 
 ```bash
-php tests/run.php
+php tests/run.php               # تست‌های سرویس‌ها
+php tests/installer.php         # تست موتور نصب: مسیر موفق + مسیرهای خطا
+php tests/check-installed.php   # اسموک‌چک روی نمونهٔ نصب‌شده (کانفیگ، لاک، مدیر، تنظیمات)
+tests/web-wizard-check.sh       # تست سرتاسری ویزارد وب با php -S و curl
 ```
+
+## CI — GitHub Actions
+
+ورک‌فلو در [`.github/workflows/ci.yml`](.github/workflows/ci.yml) روی هر `push` و `pull_request`
+اجرا می‌شود (PHP 8.1 تا 8.3). جاب‌ها: lint سینتکس همهٔ فایل‌های PHP، تست‌های سرویس و نصب‌کننده،
+نصب سرتاسری با ویزارد CLI روی SQLite و روی MySQL 8 (کانتینر سرویس)، تست سرتاسری ویزارد وب،
+و ساخت ZIP استقرار cPanel به‌عنوان Artifact. جزئیات: [docs/05-testing-qa.md](docs/05-testing-qa.md).
 
 ## ساختار مستندات
 

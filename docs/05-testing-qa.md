@@ -16,9 +16,29 @@
 
 ## اجرای تست‌ها
 ```bash
-php tests/run.php        # روی SQLite موقت؛ نیازمند: pdo_sqlite (mbstring اختیاری؛ polyfill داخلی هست)
+php tests/run.php               # تست‌های سرویس‌ها؛ روی SQLite موقت (pdo_sqlite)
+php tests/installer.php         # تست موتور نصب (App\Core\Installer) روی روت موقت
+php tests/check-installed.php   # اسموک‌چک روی نسخهٔ نصب‌شده: کانفیگ، لاک، مدیر، تنظیمات، جداول
+tests/web-wizard-check.sh       # تست سرتاسری ویزارد وب: php -S + curl (مرحله ۱ تا قفل شدن نصاب)
 ```
 خروجی: هر تست `PASS/FAIL` و خلاصه؛ کد خروج ≠ ۰ اگر تستی fail شود (مناسب CI).
+
+## CI — GitHub Actions
+
+ورک‌فلو [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) روی هر `push` و `pull_request`
+(و دستی با `workflow_dispatch`) اجرا می‌شود؛ روی PHP 8.1/8.2/8.3 و فقط با `php` CLI
+(پروژه وابستگی Composer ندارد، پس مرحلهٔ install وجود ندارد):
+
+| جاب | کار |
+|---|---|
+| `lint` | سینتکس همهٔ فایل‌های PHP با `php -l` (ماتریس 8.1–8.3) |
+| `test` | `php tests/run.php` + `php tests/installer.php` (ماتریس 8.1–8.3) |
+| `installer-sqlite` | کپی پروژه به پوشهٔ موقت ← `php install-cli.php --no-interaction --driver=sqlite ...` ← `tests/check-installed.php` ← اجرای کل سوئیت روی کپی نصب‌شده |
+| `installer-mysql` | همان مسیر روی MySQL 8.0 (کانتینر سرویس گیت‌هاب) |
+| `web-wizard` | `tests/web-wizard-check.sh` سرتاسری علیه `php -S` |
+| `package` | ساخت ZIP استقرار cPanel با `scripts/package-cpanel.sh` و آپلود به‌عنوان Artifact |
+
+اجراهای هم‌زمان روی یک رف با `concurrency: cancel-in-progress` لغو می‌شوند تا صف CI کوتاه بماند.
 
 ## پوشش فعلی تست‌ها (tests/run.php)
 - Jalali: بردارهای معلوم + رفت‌وبرگشت سال‌های ۱۳۷۹..۱۴۱۰ شمسی، کبیسه ۱۴۰۳.
@@ -28,3 +48,6 @@ php tests/run.php        # روی SQLite موقت؛ نیازمند: pdo_sqlite (
 - Settings: پیش‌فرض‌ها و ذخیره/خواندن.
 - UploadService: رد فایل غیرتصویری و پسوند خطرناک (با فایل موقت).
 - BackupService: دامپ بازیابی‌پذیر روی DB آزمایشی.
+- Installer (tests/installer.php): ساخت کانفیگ/لاک/توکن کرون، هش رمز مدیر، سید تنظیمات، ساخت جداول
+  از هر دو اسکیما، رد دیتابیس غیرخالی و ورودی نامعتبر (موبایل/رمز/نام مدیر)، گزارش محیط.
+- Web wizard (tests/web-wizard-check.sh): گردش کامل مرورگر-کم (CSRF، سشن، ریدایرکت مرحله‌ها) + قفل شدن نصاب.
