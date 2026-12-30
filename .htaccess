@@ -1,0 +1,20 @@
+# Vet Clinic CRM — Apache rules for shared cPanel hosting (no SSH needed)
+Options -Indexes
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Deny direct web access to sensitive paths/files
+RewriteEngine On
+RewriteRule ^(app|storage|database|docs|tests|scripts|cron)(/|$) - [F,L]
+RewriteRule ^install\.lock$ - [F,L]
+RewriteRule ^app/config\.local\.php$ - [F,L]
+
+# Route everything else (non-existing files) to the front controller.
+# Works at domain root and in a subfolder (e.g. /crm) without changes.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [L,QSA]
