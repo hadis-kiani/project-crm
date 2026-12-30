@@ -1,0 +1,21 @@
+# =====================================================================
+# الگوی دوم (جایگزین) — وقتی cPanel اجازه Document Root سفارشی
+# برای ساب‌دامین نمی‌دهد. سند: docs/04-deployment-cpanel.md بخش ۳-ج
+# در این الگو کل اپ در ~/public_html/vet-crm/ قرار می‌گیرد و این
+# فایل در ~/public_html/.htaccess گذاشته می‌شود.
+# در این حالت حتماً فایل deny-sensitive.htaccess را در پوشه‌های
+# storage/ و vendor/ و bootstrap/ و در کنار .env بگذارید.
+# =====================================================================
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # همه چیز به پوشه عمومی اپلیکیشن بازنویسی می‌شود
+    RewriteRule ^(.*)$ vet-crm/public/$1 [L,QSA]
+</IfModule>
+
+<FilesMatch "(^\.ht|^\.env|composer\.(json|lock)$)">
+    Require all denied
+</FilesMatch>

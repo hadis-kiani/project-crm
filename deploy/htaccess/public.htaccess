@@ -1,0 +1,27 @@
+# =====================================================================
+# روتینگ عمومی اپلیکیشن — در ~/vet-crm/public/.htaccess قرار می‌گیرد
+# (در ریپو همین فایل در public/.htaccess نهایی می‌شود)
+# =====================================================================
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # عبور دادن فایل‌ها و پوشه‌های واقعی (assets، fonts، favicon و...)
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# هدرهای امنیتی مرورگر
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# جلوگیری از سرو شدن فایل‌های حساس حتی اگر پیکربندی فولدرها تغییر کرد
+<FilesMatch "(^\.env|composer\.(json|lock)$)">
+    Require all denied
+</FilesMatch>

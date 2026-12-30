@@ -1,0 +1,24 @@
+# =====================================================================
+# دستورات Cron Job پنل cPanel (بدون SSH) — R-22, R-23, R-25d
+# روش استفاده: cPanel → Advanced → Cron Jobs → Add New Cron Job
+# ستون Command هر ردیف زیر را دقیقاً وارد کنید.
+# CRON_TOKEN همان مقداری است که نصاب وب در .env نوشته است.
+# =====================================================================
+
+# --- پردازش صف ارسال پیامک/اعلان: هر 5 دقیقه ---
+*/5 * * * * curl -s "https://clinic.example.com/cron/notifications?token=CRON_TOKEN" >/dev/null 2>&1
+
+# --- تولید و ارسال یادآورهای واکسن/فالوآپ: هر 15 دقیقه ---
+*/15 * * * * curl -s "https://clinic.example.com/cron/reminders?token=CRON_TOKEN" >/dev/null 2>&1
+
+# --- بکاپ روزانه دیتابیس (ساعت 3 بامداد) + ارسال تلگرام/بله ---
+0 3 * * * curl -s "https://clinic.example.com/cron/backup?token=CRON_TOKEN" >/dev/null 2>&1
+
+# --- آشتی‌سازی کش وضعیت ویزیت (first_visit_at) و پاک‌سازی OTP منقضی: ساعت 4 بامداد ---
+0 4 * * * curl -s "https://clinic.example.com/cron/reconcile?token=CRON_TOKEN" >/dev/null 2>&1
+
+# نکات:
+# 1) اگر curl روی هاست در دسترس نبود، wget را جایگزین کنید:
+#    wget -qO- "https://clinic.example.com/cron/backup?token=CRON_TOKEN" >/dev/null 2>&1
+# 2) همه اندپوینت‌ها Idempotent (بدون اثر تکراری) هستند؛ اجرای اضافه بی‌خطر است.
+# 3) توکن را هرگز عمومی نکنید؛ در صورت افشا از پنل مدیریت چرخانده می‌شود (Phase 7).
