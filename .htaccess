@@ -12,6 +12,7 @@ RewriteEngine On
 RewriteRule ^(app|storage|database|docs|tests|scripts|cron)(/|$) - [F,L]
 RewriteRule ^install\.lock$ - [F,L]
 RewriteRule ^app/config\.local\.php$ - [F,L]
+RewriteRule ^install-cli\.php$ - [F,L]
 
 # Route everything else (non-existing files) to the front controller.
 # Works at domain root and in a subfolder (e.g. /crm) without changes.
