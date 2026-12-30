@@ -1,0 +1,25 @@
+name: PHP CI
+description: Set up PHP and run the project's lint, tests, installer smoke test and package build
+
+inputs:
+  php-version:
+    description: PHP version to install
+    required: true
+  package-path:
+    description: Absolute path for the generated cPanel ZIP
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up PHP ${{ inputs.php-version }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        extensions: mbstring, sqlite, pdo_sqlite, gd, zip, curl
+        coverage: none
+
+    - name: Run project checks
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: bash scripts/ci.sh "${{ inputs.package-path }}"

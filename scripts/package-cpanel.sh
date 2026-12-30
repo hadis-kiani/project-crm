@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Build a clean cPanel deployment ZIP (no docs/tests/git/secrets).
+# Build a clean cPanel deployment ZIP (no docs/tests/scripts/git/secrets).
 # Usage: scripts/package-cpanel.sh [output.zip]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/vet-crm-cpanel.zip}"
+# Keep relative output paths anchored to the caller, not the temporary staging dir.
+if [[ "$OUT" != /* ]]; then
+  OUT="$PWD/$OUT"
+fi
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 

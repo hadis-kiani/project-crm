@@ -78,8 +78,12 @@ storage/backups/          ← فایل بکاپ (deny)   storage/database.sqlite
 database/schema.mysql.sql, schema.sqlite.sql
 cron/cli.php              ← ورودی CLI کرون: php cron/cli.php backup|reminders
 scripts/package-cpanel.sh ← ساخت ZIP انتشار
+scripts/ci.sh             ← اجرای یکپارچه lint، تست و ساخت بسته
+scripts/install-local.sh  ← لانچر نصب آسان محلی (فقط توسعه)
+scripts/dev-router.php    ← روتر امن سرور توسعه محلی (فقط توسعه)
 tests/run.php             ← تست‌های CLI روی SQLite موقت
-docs/                     ← همین مستندات (در ZIP انتشار و در وب مسدود می‌شوند)
+tests/installer-smoke.sh  ← تست نصب واقعی در کپی موقت
+docs/                     ← همین مستندات (در وب مسدود و در ZIP انتشار نیست)
 ```
 
 > اگر هاست اجازه دهد یک سطح بالاتر از `public_html` در دسترس باشد، می‌توان `app/` و `storage/` را
