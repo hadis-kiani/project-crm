@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -80,7 +80,7 @@ jobs:
         php: ['8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -130,7 +130,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build deployment ZIP
         run: scripts/package-cpanel.sh vet-crm-cpanel.zip
@@ -138,6 +138,7 @@ jobs:
       - name: Verify package contents
         run: |
           set -euo pipefail
+          test -f vet-crm-cpanel.zip || { echo "vet-crm-cpanel.zip was not created"; exit 1; }
           echo "--- archive contents ---"
           unzip -l vet-crm-cpanel.zip
           echo "--- required files ---"
@@ -166,7 +167,7 @@ jobs:
           echo "package size: $(du -h vet-crm-cpanel.zip | cut -f1)"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cpanel-package
           path: vet-crm-cpanel.zip
