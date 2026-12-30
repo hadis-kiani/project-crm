@@ -1,0 +1,94 @@
+name: Release
+
+# Push a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) to publish
+# a GitHub Release with the ready-to-upload cPanel ZIP attached.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name for this manual release (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish cPanel package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup PHP
+        uses: ./.github/actions/setup-php
+        with:
+          php-version: "8.2"
+
+      - name: Lint and test before release
+        run: |
+          set -euo pipefail
+          failures=0
+          while IFS= read -r -d '' file; do
+            if ! php -l "$file" > /tmp/lint.out 2>&1; then
+              cat /tmp/lint.out
+              failures=$((failures + 1))
+            fi
+          done < <(find . -name '*.php' -type f -print0)
+          [ "$failures" -eq 0 ]
+          php tests/run.php
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build cPanel ZIP
+        run: |
+          set -euo pipefail
+          bash scripts/package-cpanel.sh vet-crm-cpanel.zip
+          sha256sum vet-crm-cpanel.zip > vet-crm-cpanel.zip.sha256
+          cat vet-crm-cpanel.zip.sha256
+          ls -lh vet-crm-cpanel.zip*
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vet-crm-cpanel-${{ steps.tag.outputs.tag }}
+          path: |
+            vet-crm-cpanel.zip
+            vet-crm-cpanel.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Vet Clinic CRM ${{ steps.tag.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            vet-crm-cpanel.zip
+            vet-crm-cpanel.zip.sha256
+          body: |
+            ## نصب روی cPanel (بدون SSH)
+
+            1. در cPanel یک MySQL Database + User بسازید و هر دو را به هم متصل کنید.
+            2. فایل `vet-crm-cpanel.zip` را در File Manager داخل `public_html` اکسترکت کنید.
+            3. مرورگر را باز کنید: `https://yourdomain.com/install.php`
+               و ویزارد نصب ۵ مرحله‌ای را طی کنید (بررسی نیازمندی‌ها ← دیتابیس ← مشخصات کلینیک و مدیر ← بازبینی ← نصب).
+            4. پس از نصب، وارد سامانه شوید و Cron Jobها را طبق راهنمای داخل ZIP (`docs/04-cpanel-deployment.md`) اضافه کنید.
+
+            SHA-256 فایل ZIP در `vet-crm-cpanel.zip.sha256` موجود است.

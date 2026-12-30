@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-tests:
+    name: Lint + tests (PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ["8.1", "8.2", "8.3", "8.4"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: ./.github/actions/setup-php
+        with:
+          php-version: ${{ matrix.php-version }}
+
+      - name: Lint all PHP files
+        run: |
+          set -euo pipefail
+          failures=0
+          count=0
+          while IFS= read -r -d '' file; do
+            count=$((count + 1))
+            if ! php -l "$file" > /tmp/lint.out 2>&1; then
+              cat /tmp/lint.out
+              failures=$((failures + 1))
+            fi
+          done < <(find . -path ./vendor -prune -o -name '*.php' -type f -print0)
+          echo "Linted ${count} PHP files, ${failures} failure(s)."
+          [ "$failures" -eq 0 ]
+
+      - name: Run automated tests (SQLite in-memory)
+        run: php tests/run.php
+
+      - name: Build cPanel package and inspect its contents
+        run: |
+          set -euo pipefail
+          bash scripts/package-cpanel.sh vet-crm-cpanel.zip
+          test -s vet-crm-cpanel.zip
+          python3 - <<'PY'
+          import sys, zipfile
+          names = set(zipfile.ZipFile("vet-crm-cpanel.zip").namelist())
+          required = {"install.php", "index.php", "cron.php", "app/bootstrap.php",
+                      "database/schema.mysql.sql", "database/schema.sqlite.sql"}
+          missing = required - names
+          if missing:
+              sys.exit(f"Missing from package: {sorted(missing)}")
+          forbidden = [n for n in names if n in ("app/config.local.php", "install.lock")
+                       or n.endswith(".sqlite") or "/.git/" in n or n.startswith(".git/")]
+          if forbidden:
+              sys.exit(f"Forbidden files in package: {forbidden}")
+          print(f"Package OK: {len(names)} files, required files present, no secrets/artifacts.")
+          PY
+
+  mysql-schema:
+    name: MySQL schema import
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: vetclinic_ci
+          MYSQL_USER: vetclinic
+          MYSQL_PASSWORD: vetclinic_pass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -proot_password"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: ./.github/actions/setup-php
+        with:
+          php-version: "8.2"
+
+      - name: Wait for MySQL and import schema via PDO (same path as installer)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: vetclinic_ci
+          DB_USER: vetclinic
+          DB_PASS: vetclinic_pass
+        run: |
+          php - <<'PHP'
+          <?php
+          $host = getenv('DB_HOST'); $port = getenv('DB_PORT');
+          $db = getenv('DB_NAME'); $user = getenv('DB_USER'); $pass = getenv('DB_PASS');
+          $pdo = null; $last = null;
+          for ($i = 0; $i < 30; $i++) {
+              try {
+                  $pdo = new PDO("mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4", $user, $pass);
+                  break;
+              } catch (Throwable $e) { $last = $e; sleep(2); }
+          }
+          if ($pdo === null) { fwrite(STDERR, "MySQL not reachable: " . ($last?->getMessage() ?? '') . "\n"); exit(1); }
+          $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+          $sql = file_get_contents('database/schema.mysql.sql');
+          $parts = array_filter(array_map('trim', explode(";\n", $sql)), fn($s) => $s !== '');
+          foreach ($parts as $stmt) $pdo->exec($stmt);
+          $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+          sort($tables);
+          echo "Imported MySQL schema. Tables (" . count($tables) . "): " . implode(', ', $tables) . "\n";
+          foreach (['users', 'customers', 'animals', 'appointments', 'visits', 'settings', 'audit_logs'] as $t) {
+              if (!in_array($t, $tables, true)) { fwrite(STDERR, "Missing table: {$t}\n"); exit(1); }
+          }
+          echo "MySQL schema OK.\n";
+          PHP
+
+  installer-smoke:
+    name: Install wizard smoke test (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: ./.github/actions/setup-php
+        with:
+          php-version: "8.2"
+
+      - name: Run install-wizard HTTP smoke test
+        run: |
+          set -euo pipefail
+          php -S 127.0.0.1:8765 -t . > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:8765/install.php"; then break; fi
+            sleep 1
+          done
+          python3 tests/install_smoke.py http://127.0.0.1:8765
+          kill "$(cat /tmp/server.pid)" || true
+          test -f app/config.local.php
+          test -f install.lock
+          echo "Wizard smoke test OK (config + lock created)."
+
+      - name: Dump server log on failure
+        if: failure()
+        run: cat /tmp/server.log || true
