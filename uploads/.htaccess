@@ -1,0 +1,6 @@
+Options -ExecCGI -Indexes
+# Never execute scripts from uploads (animal photos live here).
+<FilesMatch "\.(php|phtml|phar|cgi|pl|py|sh|exe)$">
+  Require all denied
+</FilesMatch>
+RemoveHandler .php .phtml .phar

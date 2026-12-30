@@ -1,0 +1,12 @@
+/app/config.local.php
+/install.lock
+/storage/*.sqlite
+/storage/*.sqlite-journal
+/storage/cron.lock
+/storage/backups/*
+!/storage/backups/.gitkeep
+/uploads/animals/*
+!/uploads/animals/.gitkeep
+*.zip
+.arena/
+/storage/sessions/
