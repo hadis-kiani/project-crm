@@ -16,11 +16,15 @@
 
 ## اجرای تست‌ها
 ```bash
-php tests/run.php        # روی SQLite موقت؛ نیازمند: pdo_sqlite (mbstring اختیاری؛ polyfill داخلی هست)
+php tests/run.php                 # هسته: روی SQLite موقت؛ نیازمند: pdo_sqlite (mbstring اختیاری؛ polyfill داخلی هست)
+php tests/installer.php           # نصاب: روی ریشه موقت + SQLite؛ نیازمند: pdo_sqlite
+bash scripts/smoke-web-install.sh # سرتاسری: ویزارد نصاب + نصاب CLI روی php -S و curl
 ```
-خروجی: هر تست `PASS/FAIL` و خلاصه؛ کد خروج ≠ ۰ اگر تستی fail شود (مناسب CI).
+خروجی هر تست `PASS/FAIL` و خلاصه است؛ کد خروج ≠ ۰ اگر تستی fail شود (مناسب CI).
+همین دستورها در `.github/workflows/ci.yml` اجرا می‌شوند (جزئیات: `docs/06-ci-cd.md`).
 
-## پوشش فعلی تست‌ها (tests/run.php)
+## پوشش فعلی تست‌ها
+**tests/run.php**
 - Jalali: بردارهای معلوم + رفت‌وبرگشت سال‌های ۱۳۷۹..۱۴۱۰ شمسی، کبیسه ۱۴۰۳.
 - AnimalService: سقف پیش‌فرض ۳، رد ثبت چهارم، نامحدود با ‎۰‎، جا باز شدن بعد از ویزیت، وضعیت‌ها.
 - VisitService: چرخش draft→completed، idempotent بودن، `first_visit_at`.
@@ -28,3 +32,18 @@ php tests/run.php        # روی SQLite موقت؛ نیازمند: pdo_sqlite (
 - Settings: پیش‌فرض‌ها و ذخیره/خواندن.
 - UploadService: رد فایل غیرتصویری و پسوند خطرناک (با فایل موقت).
 - BackupService: دامپ بازیابی‌پذیر روی DB آزمایشی.
+
+**tests/installer.php**
+- نرمال‌سازی موبایل (ارقام فارسی/عربی، +98، 0098، 98) و `splitSql` هر دو اسکیما.
+- بررسی محیط (`environmentChecks`): پیش‌نیازهای الزامی، پوشه‌های قابل نوشتن (از جمله پوشه فقط‌خواندنی).
+- اعتبارسنجی کانفیگ DB، پیش‌فرض‌های MySQL/SQLite، `testConnection` (خالی/پر/اتصال ناموفق) و پیام‌های فارسی خطا.
+- نصب کامل روی ریشه موقت: اسکیما، ادمین با هش رمز، seed تنظیمات (کلینیک، توکن کرون، سقف ۳، بافر ۱۰)،
+  `app/config.local.php`، `install.lock`، لاگ `system.install` و پوشه‌های زمان اجرا.
+- گاردها: رد نصب تکراری با `install.lock`، رد نصب وقتی `config.local.php` هست، رد دیتابیس دارای جدول،
+  موفقیت `--force` روی دیتابیس تازه، و رد ورودی‌های نامعتبر (رمز کوتاه، موبایل نامعتبر، عدم تطابق تکرار رمز) بدون نوشتن کانفیگ/قفل.
+
+**scripts/smoke-web-install.sh (CI job: installer-e2e)**
+- چرخه کامل ویزارد با `php -S` و `curl`: env → database (تست اتصال + ادامه) → clinic → review → install → done.
+- رد توکن CSRF نامعتبر، عدم نمایش رمز در صفحه بازبینی، نمایش توکن کرون ۳۲ رقمی، قفل شدن نصاب،
+  رندر صفحه ورود با نام کلینیک نصب‌شده و ریدایرکت `/` به `/login`.
+- نصاب CLI روی کپی دوم (خروجی JSON)، رد نصب تکراری بدون `--force` و رد نبود گزینه‌های اجباری.

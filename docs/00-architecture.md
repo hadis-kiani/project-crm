@@ -61,7 +61,7 @@ CodeIgniter گزینه دوم است و در صورت نیاز سازمانی (�
 
 ```
 index.php                 ← Front Controller
-install.php               ← نصاب تحت وب (پس از نصب: قفل با install.lock)
+install.php               ← ویزارد ۵ مرحله‌ای نصب تحت وب (پس از نصب: قفل با install.lock)
 cron.php                  ← اندپوینت کرون تحت وب (توکن‌دار) برای هاست‌هایی که مسیر CLI ندارند
 .htaccess                 ← rewrite + هدرهای امنیتی + deny مسیرهای حساس
 app/
@@ -69,7 +69,8 @@ app/
   config.local.php        ← ساخته‌شده توسط نصاب (gitignore شده؛ در .htaccess مسدود)
   Core/                   ← Router, Database, Auth, Csrf, View, Jalali, Settings, Validator,
                             Audit, UploadService, AnimalService, AppointmentService,
-                            VisitService, BackupService, ReminderService, HttpClient
+                            VisitService, BackupService, ReminderService, HttpClient, Installer
+                            (منطق مشترک نصاب: ویزارد، CLI و تست‌ها)
   Controllers/            ← Auth, Dashboard, Customer, Animal, Appointment, Visit, Settings, Backup
   Views/                  ← layout + auth/ animals/ customers/ appointments/ visits/ settings/ backups/
 assets/css/app.css  assets/js/app.js
@@ -78,7 +79,11 @@ storage/backups/          ← فایل بکاپ (deny)   storage/database.sqlite
 database/schema.mysql.sql, schema.sqlite.sql
 cron/cli.php              ← ورودی CLI کرون: php cron/cli.php backup|reminders
 scripts/package-cpanel.sh ← ساخت ZIP انتشار
-tests/run.php             ← تست‌های CLI روی SQLite موقت
+scripts/install-cli.php   ← نصب غیرتعاملی (CI/اتوماسیون/لوکال): php scripts/install-cli.php --help
+scripts/smoke-web-install.sh ← تست سرتاسری ویزارد نصاب + CLI روی php -S و curl
+tests/run.php             ← تست‌های CLI هسته روی SQLite موقت
+tests/installer.php       ← تست‌های نصاب (روی ریشه موقت + SQLite)
+.github/workflows/        ← CI (ci.yml) و انتشار (release.yml) روی GitHub Actions
 docs/                     ← همین مستندات (در ZIP انتشار و در وب مسدود می‌شوند)
 ```
 
