@@ -1,5 +1,7 @@
 # نرم‌افزار مدیریت کلینیک دامپزشکی (CRM)
 
+[![CI](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml/badge.svg)](https://github.com/hadis-kiani/project-crm/actions/workflows/ci.yml)
+
 سامانه مدیریت مشتریان و حیوانات کلینیک دامپزشکی: ثبت مشتری و حیوان (با مودال و آپلود عکس)،
 وضعیت «ویزیت‌شده / ویزیت‌نشده» حیوانات، سقف مجاز حیوان ویزیت‌نشده برای هر مشتری،
 نوبت‌دهی با تقویم شمسی/میلادی و بافر استراحت بین نوبت‌ها، تنظیمات و وایت‌لیبل،
@@ -28,26 +30,35 @@
 
 1. در cPanel یک MySQL Database + User بسازید و هر دو را به هم متصل کنید (MySQL® Databases).
 2. فایل ZIP پروژه را در **File Manager** داخل `public_html` (یا یک پوشه مثل `crm`) اکسترکت کنید.
-3. مرورگر: `https://yourdomain.com/install.php` → فرم نصب: اطلاعات دیتابیس + مدیر کلینیک.
-4. پس از نصب، `install.php` خودکار قفل می‌شود (`install.lock`)؛ آن را در پایان کار حذف کنید.
+3. مرورگر: `https://yourdomain.com/install.php` → **ویزارد ۴ مرحله‌ای نصب**:
+   ۱) بررسی پیش‌نیازها (PHP، افزونه‌ها، مجوز پوشه‌ها) ← ۲) دیتابیس + تست اتصال ←
+   ۳) مشخصات کلینیک و حساب مدیر ← ۴) پایان: لینک ورود، توکن کرون و دستورهای آماده Cron.
+4. پس از نصب موفق، `install.php` خودکار قفل می‌شود (`install.lock`)؛ برای نصب مجدد بعدی آن را از
+   File Manager حذف کنید. (فقط پس از نصب، نیازی به نگه‌داشتن آن نیست — ولی توصیه می‌شود بماند.)
 5. ورود: `https://yourdomain.com/login` یا مسیر ورود (بخش تنظیمات «قفل روت دامنه»).
-6. در cPanel ← Cron Jobs، دو زمان‌بند نمونه در `docs/04-cpanel-deployment.md` را اضافه کنید
+6. در cPanel ← Cron Jobs، دو دستور آماده در مرحله ۴ ویزارد (یا `docs/04-cpanel-deployment.md`) را اضافه کنید
    (بکاپ روزانه + یادآورها هر ساعت).
 
 > اسکریپت `scripts/package-cpanel.sh` یک ZIP تمیز از فایل‌های قابل استقرار می‌سازد (بدون docs/tests).
+> همین ZIP در هر اجرای CI ساخته، بازرسی و با ویزارد نصبْ تست دود می‌شود (`.github/workflows/ci.yml`).
 
 ## توسعه محلی
 
 ```bash
-php -S 127.0.0.1:8000 -t . index.php   # یا: php -S 127.0.0.1:8000
-# سپس http://127.0.0.1:8000/install.php  (حالت SQLite، بدون نیاز به MySQL)
+# سرور داخلی PHP با مسیریاب محلی (شبیه‌ساز .htaccess: rewrite + 403 مسیرهای حساس)
+php -S 127.0.0.1:8000 -t . scripts/dev-router.php
+# سپس http://127.0.0.1:8000/install.php  (ویزارد ۴ مرحله‌ای — حالت SQLite، بدون نیاز به MySQL)
 ```
 
 تست‌ها (بدون نیاز به وب‌سرور؛ روی SQLite موقت اجرا می‌شوند):
 
 ```bash
-php tests/run.php
+php tests/run.php        # تست‌های واحد (سرویس‌ها + هسته ویزارد نصب)
+bash tests/http-smoke.sh # تست دود HTTP: ویزارد نصب ← ورود ← کرون ← قواعد deny
 ```
+
+CI (GitHub Actions — `.github/workflows/ci.yml`): lint همه فایل‌های PHP، اجرای تست‌ها روی ماتریس PHP 8.1 تا 8.6،
+تست دود HTTP ویزارد نصب، و ساخت/بازرسی/تست ZIP انتشار. جزئیات: `docs/05-testing-qa.md`.
 
 ## ساختار مستندات
 

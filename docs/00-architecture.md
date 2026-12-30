@@ -61,15 +61,16 @@ CodeIgniter گزینه دوم است و در صورت نیاز سازمانی (�
 
 ```
 index.php                 ← Front Controller
-install.php               ← نصاب تحت وب (پس از نصب: قفل با install.lock)
+install.php               ← ویزارد ۴ مرحله‌ای نصب تحت وب (پس از نصب: قفل با install.lock)
 cron.php                  ← اندپوینت کرون تحت وب (توکن‌دار) برای هاست‌هایی که مسیر CLI ندارند
 .htaccess                 ← rewrite + هدرهای امنیتی + deny مسیرهای حساس
 app/
   bootstrap.php           ← autoload دستی، کانفیگ، سشن، polyfillهای mb_* در صورت نبود افزونه
-  config.local.php        ← ساخته‌شده توسط نصاب (gitignore شده؛ در .htaccess مسدود)
+  config.local.php        ← ساخته‌شده توسط ویزارد نصب (gitignore شده؛ در .htaccess مسدود)
   Core/                   ← Router, Database, Auth, Csrf, View, Jalali, Settings, Validator,
                             Audit, UploadService, AnimalService, AppointmentService,
-                            VisitService, BackupService, ReminderService, HttpClient
+                            VisitService, BackupService, ReminderService, HttpClient,
+                            Installer (هسته ویزارد نصب؛ جدا از bootstrap و قابل تست)
   Controllers/            ← Auth, Dashboard, Customer, Animal, Appointment, Visit, Settings, Backup
   Views/                  ← layout + auth/ animals/ customers/ appointments/ visits/ settings/ backups/
 assets/css/app.css  assets/js/app.js
@@ -78,7 +79,10 @@ storage/backups/          ← فایل بکاپ (deny)   storage/database.sqlite
 database/schema.mysql.sql, schema.sqlite.sql
 cron/cli.php              ← ورودی CLI کرون: php cron/cli.php backup|reminders
 scripts/package-cpanel.sh ← ساخت ZIP انتشار
-tests/run.php             ← تست‌های CLI روی SQLite موقت
+scripts/dev-router.php    ← مسیریاب سرور محلی PHP (شبیه‌ساز قواعد .htaccess برای توسعه/تست)
+tests/run.php             ← تست‌های CLI روی SQLite موقت (سرویس‌ها + Installer)
+tests/http-smoke.sh       ← تست دود HTTP: ویزارد نصب ← ورود ← کرون ← deny (برای CI و محلی)
+.github/workflows/ci.yml  ← CI: lint، تست‌ها (PHP 8.1..8.6)، تست دود ویزارد، ZIP انتشار
 docs/                     ← همین مستندات (در ZIP انتشار و در وب مسدود می‌شوند)
 ```
 
