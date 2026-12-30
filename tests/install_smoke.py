@@ -117,11 +117,13 @@ check(os.path.isfile(os.path.join(root, "storage/database.sqlite")), "SQLite dat
 status, html = get("/install.php")
 check("قبلاً نصب شده است" in html, "Wizard is locked after installation")
 
-try:
-    status, _ = get("/index.php", opener_=no_redirect_opener)
-    check(status in (301, 302, 303), "index.php no longer redirects to installer (got %s)" % status)
-except urllib.error.HTTPError as e:
-    check(e.code in (301, 302, 303), "index.php redirects away from installer (HTTP %s)" % e.code)
+for entry in ("/", "/index.php"):
+    label = "app entry %s redirects away from installer" % entry
+    try:
+        status, _ = get(entry, opener_=no_redirect_opener)
+        check(status in (301, 302, 303), "%s (got %s)" % (label, status))
+    except urllib.error.HTTPError as e:
+        check(e.code in (301, 302, 303), "%s (HTTP %s)" % (label, e.code))
 
 print()
 if failures:

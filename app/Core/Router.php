@@ -24,6 +24,10 @@ class Router
             $path = substr($path, strlen($base));
             if ($path === '') $path = '/';
         }
+        // Direct hits on the front controller itself ("index.php" links, and
+        // hosts/dev servers without rewrite rules) mean the home route.
+        if ($path === '/index.php') $path = '/';
+        elseif (strpos($path, '/index.php/') === 0) $path = substr($path, strlen('/index.php')) ?: '/';
         if ($path !== '/' ) $path = rtrim($path, '/');
         return $path === '' ? '/' : $path;
     }
